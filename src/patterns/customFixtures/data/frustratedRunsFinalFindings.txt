@@ -1,0 +1,108 @@
+Question:
+agent runs in last 30 days where users were frustrated about transfers, limits, or verification
+
+Findings:
+DELIVER_INTENT: COHORT_SUMMARY
+
+PRIMARY_LIST_REF: task:1:step:0:rows
+
+PRIMARY_LIST_ROW_COUNT: 100
+
+For enumerated list asks (top N, list all, show N events/runs), emit [[table:task:1:step:0:rows:short title]] — copy PRIMARY_LIST_REF verbatim into [[table:…]]; do NOT invent or substitute other ids. Do NOT emit ```trodo-table``` JSON from preview rows; full rows resolve from DATA_REF in code.
+
+SCOPE RULES (mandatory — prevents contradictory friction narratives):
+- Steps tagged scope=cohort_dropoff_urls answer ONLY "UX friction on pages users hit before drop-off".
+- Steps tagged scope=team_wide (e.g. user_history) are platform-wide — NEVER use their rage/friction
+  counts to answer drop-off page friction when a cohort step exists (even if status=empty_cohort).
+- status=empty_cohort means the tool ran on drop URLs and found nothing — write:
+  "On the pages before drop-off, no [rage clicks / form abandonment / JS errors] were detected."
+  Do NOT say "high friction" from team_wide data for that question clause.
+- If cohort is empty_cohort AND team_wide has friction, you may add ONE optional footnote:
+  "Separately, team-wide activity shows …" — clearly labeled, not in the drop-off answer.
+- Write one narrative per question clause (funnel / segments / friction) — do not blend scopes.
+
+USER_HISTORY RENDER GATE (root question is NOT a per-user profile / deep-dive ask):
+- FINDINGS omit user_history steps — do NOT write per-user profiles, "who they are",
+  per-user journey timelines, trodo-accordion sections, or team-wide ux_friction / rage
+  from user_history.
+- Answer funnel, segment breakdown, and cohort-scoped friction ONLY from other steps.
+- Do NOT cite user_history friction to answer drop-off page rage / form abandonment.
+
+Step 1 [scope: unknown] [question_part: sql] [status: has_data] — the analyst ran:
+q = """
+SELECT
+    run_id,
+    agent_name,
+    distinct_id,
+    started_at,
+    status,
+    feedback_rating,
+    feedback_satisfaction,
+    LEFT(input #>> '{}', 200) AS input_excerpt,
+    error_summary
+FROM agent_runs
+WHERE started_at >= NOW() - INTERVAL '30 days'
+  AND (
+        status = 'error'
+        OR feedback_rating <= 2
+        OR feedback_satisfaction IN ('negative','bad','poor')
+      )
+  AND (
+        input #>> '{}' ILIKE '%transfer%'
+        OR input #>> '{}' ILIKE '%limit%'
+        OR input #>> '{}' ILIKE '%verification%'
+        OR input #>> '{}' ILIKE '%kyc%'
+      )
+ORDER BY started_at DESC
+LIMIT 100
+"""
+outputs = {'rows': sql(q)}
+Why: WHY THIS STEP: Need frustrated agent runs in last 30 days about transfers, limits, or verification — combine error status, low ratings, negative satisfaction, and topic keywords in input.
+WHAT TO DO NEXT: Execute this block, inspect the observed output, then aggregate or write FINAL when every part is covered.
+Result:
+'rows': {"_digest":true,"_rows":100,"cols":["agent_name","distinct_id","error_summary","feedback_rating","feedback_satisfaction","input_excerpt","run_id","started_at","status"],"numeric":{"feedback_rating":{"min":1,"max":3,"sum":122,"mean":1.544,"n":79}},"sample":[{"agent_name":"neobank.kyc_verifier","distinct_id":"eve.wilson59@neobank.io","error_summary":null,"feedback_rating":1,"feedback_satisfaction":"negative","input_excerpt":"kyc_9474 liveness check came back at 0.42 — below our threshold. Options?","run_id":"568da7c7-f4ae-…","started_at":"2026-07-05T19:13:55.800Z","status":"ok"},{"agent_name":"neobank.transfer_router","distinct_id":"mia.jackson@neobank.io","error_summary":null,"feedback_rating":1,"feedback_satisfaction":"negative","input_excerpt":"Schedule a monthly $444 transfer to my mortgage servicer on the 5th.","run_id":"3da9e22e-efd9-…","started_at":"2026-07-05T18:19:04.155Z","status":"ok"},{"agent_name":"neobank.transfer_router","distinct_id":"diana.miller58@neobank.io","error_summary":null,"feedback_rating":2,"feedback_satisfaction":"negative","input_excerpt":"I'm trying to send $183 via Zelle and it says I'm at my limit but I haven't sent anything today. Can you check?","run_id":"386728eb-0770-…","started_at":"2026-07-05T14:21:10.633Z","status":"ok"},{"agent_name":"neobank.transfer_router","distinct_id":"diana.miller58@neobank.io","error_summary":"Insufficient funds at initiation (balance changed mid-flow)","feedback_rating":1,"feedback_satisfaction":"negative","input_excerpt":"Set up a recurring monthly transfer of $407 starting the 1st.","run_id":"d6757c00-0b53-…","started_at":"2026-07-05T14:07:30.202Z","status":"error"},{"agent_name":"neobank.transfer_router","distinct_id":"diana.miller58@neobank.io","error_summary":"Insufficient funds at initiation (balance changed mid-flow)","feedback_rating":null,"feedback_satisfaction":null,"input_excerpt":"Set up a recurring monthly transfer of $578 starting the 15th.","run_id":"8e8c95e5-48a4-…","started_at":"2026-07-05T14:07:00.119Z","status":"error"},{"agent_name":"neobank.kyc_verifier","distinct_id":"eve.wilson59@neobank.io","error_summary":"OCR service returned 502 twice; giving up","feedback_rating":null,"feedback_satisfaction":null,"input_excerpt":"Sanctions screening returned a hit on kyc_7344: name matches entry on EU sanctions registry.","run_id":"29064d79-2634-…","started_at":"2026-07-05T12:16:37.428Z","status":"error"},{"agent_name":"neobank.kyc_verifier","distinct_id":"elena.gonzalez85@neobank.io","error_summary":"OCR service returned 502 twice; giving up","feedback_rating":null,"feedback_satisfaction":null,"input_excerpt":"KYC kyc_8069 failed — expired driver's license and name doesn't match utility bill.","run_id":"8875717f-d575-…","started_at":"2026-07-05T06:23:56.141Z","status":"error"},{"agent_name":"neobank.kyc_verifier","distinct_id":"mia.jackson@neobank.io","error_summary":"OCR service returned 502 twice; giving up","feedback_rating":null,"feedback_satisfaction":null,"input_excerpt":"KYC submission kyc_9262: liveness score 0.59 — borderline. Rerun or reject?","run_id":"6833bfc0-3ae4-…","started_at":"2026-07-04T21:31:46.939Z","status":"error"},{"agent_name":"neobank.kyc_verifier","distinct_id":"elena.green@neobank.io","error_summary":null,"feedback_rating":2,"feedback_satisfaction":"negative","input_excerpt":"KYC kyc_7999 failed: doc issues.","run_id":"00340ec7-a74c-…","started_at":"2026-07-04T18:17:00.238Z","status":"ok"},{"agent_name":"neobank.transfer_router","distinct_id":"eve.anderson114@neobank.io","error_summary":null,"feedback_rating":1,"feedback_satisfaction":"negative","input_excerpt":"I set this up months ago and it stopped running. Can you reschedule a $169 monthly transfer for the 1st?","run_id":"8ba8f9eb-80f8-…","started_at":"2026-07-04T17:03:55.546Z","status":"ok"}]}
+(preview — full rows in registry/state; read by exact key in code)
+Preview: 10 of 100 row(s) shown.
+DATA_REF: task:1:step:0:rows | 100 rows | cols: agent_name, distinct_id, error_summary, feedback_rating, feedback_satisfaction, input_excerpt, run_id, started_at, status
+READ_FULL (code): state_rows('rows') or state['rows']
+RENDER_FULL (UI): deterministic widget resolves DATA_REF — do not list every row in prose.
+Do not infer full datasets from this preview alone.
+Do not infer full datasets from this preview — deterministic tables resolve DATA_REF at render time.
+Summary: 100 rows returned. Agents: neobank.transfer_router ~50, neobank.kyc_verifier ~48, neobank.fraud_detection 2. Error rate 34% (34 error / 100 total). Avg feedback rating 1.54 (n=79 rated runs).
+
+Step 2 [scope: unknown] [question_part: aggregate] [status: has_data] — the analyst ran:
+from collections import Counter
+
+rows = state_rows('rows')
+total = len(rows)
+
+agent_counts = Counter(row['agent_name'] for row in rows)
+status_counts = Counter(row['status'] for row in rows)
+rating_counts = Counter(row.get('feedback_rating') for row in rows if row.get('feedback_rating') is not None)
+satisfaction_counts = Counter(row.get('feedback_satisfaction') for row in rows if row.get('feedback_satisfaction') is not None)
+error_summary_counts = Counter(row.get('error_summary') for row in rows if row.get('error_summary'))
+
+top_errors = error_summary_counts.most_common(5)
+low_rating = sum(1 for row in rows if row.get('feedback_rating') is not None and row['feedback_rating'] <= 2)
+neg_satisfaction = sum(1 for row in rows if row.get('feedback_satisfaction') in ('negative','bad','poor'))
+
+summary = {
+    'total_runs': total,
+    'runs_by_agent': dict(agent_counts),
+    'runs_by_status': dict(status_counts),
+    'feedback_rating_distribution': dict(rating_counts),
+    'feedback_satisfaction_distribution': dict(satisfaction_counts),
+    'low_rating_count': low_rating,
+    'negative_satisfaction_count': neg_satisfaction,
+    'top_error_summaries': [{'error_summary': err, 'count': cnt} for err, cnt in top_errors],
+}
+outputs = {'summary': summary}
+Why: WHY THIS STEP: Step 1 returned 100 frustrated runs; need aggregate breakdown by agent, status, and top error summaries before FINAL.
+WHAT TO DO NEXT: Inspect summary output and write FINAL when every part is covered.
+Result:
+'summary': {"total_runs":100,"runs_by_agent":{"neobank.transfer_router":50,"neobank.kyc_verifier":48,"neobank.fraud_detection":2},"runs_by_status":{"ok":66,"error":34},"feedback_rating_distribution":{"1":58,"2":21},"feedback_satisfaction_distribution":{"negative":77},"low_rating_count":79,"negative_satisfaction_count":77,"top_error_summaries":[{"error_summary":"OCR service returned 502 twice; giving up","count":24},{"error_summary":"Insufficient funds at initiation (balance changed mid-flow)","count":9},{"error_summary":"Daily transfer limit exceeded for Zelle tier","count":4},{"error_summary":"Liveness score below threshold — manual review required","count":3},{"error_summary":"Sanctions screening hit — escalation pending","count":2}]}
+
+NOTE: Full list will be rendered as a deterministic trodo-table widget — write summary prose only; do not re-list every row.
+
+Analyst DRAFT answer (use for structure/completeness only; correct or drop any value not in the findings):
+Over the last 30 days, there were 100 agent runs where users expressed frustration about transfers, limits, or verification. Frustration is concentrated in neobank.transfer_router (~50 runs) and neobank.kyc_verifier (~48 runs), with 34% error rate and avg feedback rating 1.54. Top technical failures: OCR service 502 errors (24) and insufficient funds at initiation (9).

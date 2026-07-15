@@ -1,0 +1,50 @@
+Question:
+count network analysis errors in last 30 days
+
+Findings:
+DELIVER_INTENT: COHORT_SUMMARY
+
+PRIMARY_LIST_REF: task:2:step:0:rows
+
+PRIMARY_LIST_ROW_COUNT: 1
+
+For enumerated list asks (top N, list all, show N events/runs), emit [[table:task:2:step:0:rows:short title]] — copy PRIMARY_LIST_REF verbatim into [[table:…]]; do NOT invent or substitute other ids. Do NOT emit ```trodo-table``` JSON from preview rows; full rows resolve from DATA_REF in code.
+
+SCOPE RULES (mandatory — prevents contradictory friction narratives):
+- Steps tagged scope=cohort_dropoff_urls answer ONLY "UX friction on pages users hit before drop-off".
+- Steps tagged scope=team_wide (e.g. user_history) are platform-wide — NEVER use their rage/friction
+  counts to answer drop-off page friction when a cohort step exists (even if status=empty_cohort).
+- status=empty_cohort means the tool ran on drop URLs and found nothing — write:
+  "On the pages before drop-off, no [rage clicks / form abandonment / JS errors] were detected."
+  Do NOT say "high friction" from team_wide data for that question clause.
+- If cohort is empty_cohort AND team_wide has friction, you may add ONE optional footnote:
+  "Separately, team-wide activity shows …" — clearly labeled, not in the drop-off answer.
+- Write one narrative per question clause (funnel / segments / friction) — do not blend scopes.
+
+USER_HISTORY RENDER GATE (root question is NOT a per-user profile / deep-dive ask):
+- FINDINGS omit user_history steps — do NOT write per-user profiles, "who they are",
+  per-user journey timelines, trodo-accordion sections, or team-wide ux_friction / rage
+  from user_history.
+- Answer funnel, segment breakdown, and cohort-scoped friction ONLY from other steps.
+- Do NOT cite user_history friction to answer drop-off page rage / form abandonment.
+
+Step 1 [scope: team_wide] [question_part: events_sql] [status: has_data] — the analyst ran:
+q = """
+SELECT COUNT(*) AS network_error_count
+FROM events
+WHERE event_name = 'network_error'
+  AND timestamp >= NOW() - INTERVAL '30 days'
+"""
+outputs = {'rows': sql(q)}
+Why: WHY THIS STEP: The user asks: "count network analysis errors in last 30 days". The data dictionary includes events table with event_name 'network_error'.
+WHAT TO DO NEXT: Run the count query and write FINAL when done.
+Result:
+'rows': {"_digest":true,"_rows":1,"cols":["network_error_count"],"numeric":{"network_error_count":{"min":604,"max":604,"sum":604,"mean":604,"n":1}},"sample":[{"network_error_count":"604"}]}
+(preview — full rows in registry/state; read by exact key in code)
+Preview: 1 of 1 row(s) shown.
+DATA_REF: task:2:step:0:rows | 1 rows | cols: network_error_count
+READ_FULL (code): state_rows('rows') or state['rows']
+RENDER_FULL (UI): deterministic widget resolves DATA_REF — do not list every row in prose.
+
+Analyst DRAFT answer (use for structure/completeness only; correct or drop any value not in the findings):
+There were 604 network_error events in the last 30 days.

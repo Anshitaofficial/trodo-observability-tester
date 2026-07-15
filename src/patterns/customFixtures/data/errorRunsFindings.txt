@@ -1,0 +1,55 @@
+Question:
+Show the last 20 agent runs with status error. Include the time it started at, and ended at
+
+Findings:
+DELIVER_INTENT: EXPLICIT_FULL_LIST
+
+PRIMARY_LIST_REF: task:1:step:0:rows
+
+PRIMARY_LIST_ROW_COUNT: 20
+
+For enumerated list asks (top N, list all, show N events/runs), emit [[table:task:1:step:0:rows:short title]] — copy PRIMARY_LIST_REF verbatim into [[table:…]]; do NOT invent or substitute other ids. Do NOT emit ```trodo-table``` JSON from preview rows; full rows resolve from DATA_REF in code.
+
+SCOPE RULES (mandatory — prevents contradictory friction narratives):
+- Steps tagged scope=cohort_dropoff_urls answer ONLY "UX friction on pages users hit before drop-off".
+- Steps tagged scope=team_wide (e.g. user_history) are platform-wide — NEVER use their rage/friction
+  counts to answer drop-off page friction when a cohort step exists (even if status=empty_cohort).
+- status=empty_cohort means the tool ran on drop URLs and found nothing — write:
+  "On the pages before drop-off, no [rage clicks / form abandonment / JS errors] were detected."
+  Do NOT say "high friction" from team_wide data for that question clause.
+- If cohort is empty_cohort AND team_wide has friction, you may add ONE optional footnote:
+  "Separately, team-wide activity shows …" — clearly labeled, not in the drop-off answer.
+- Write one narrative per question clause (funnel / segments / friction) — do not blend scopes.
+
+USER_HISTORY RENDER GATE (root question is NOT a per-user profile / deep-dive ask):
+- FINDINGS omit user_history steps — do NOT write per-user profiles, "who they are",
+  per-user journey timelines, trodo-accordion sections, or team-wide ux_friction / rage
+  from user_history.
+- Answer funnel, segment breakdown, and cohort-scoped friction ONLY from other steps.
+- Do NOT cite user_history friction to answer drop-off page rage / form abandonment.
+
+Step 1 [scope: unknown] [question_part: sql] [status: has_data] — the analyst ran:
+q = """
+SELECT run_id, distinct_id, agent_name, started_at, ended_at, status, error_summary
+FROM agent_runs
+WHERE status = 'error'
+ORDER BY started_at DESC
+LIMIT 20
+"""
+outputs = {'rows': sql(q)}
+Why: WHY THIS STEP: Need to query recent error runs via sql. Use agent_runs table.
+WHAT TO DO NEXT: Execute this block, inspect the observed output, then either gather more data or write FINAL when every part is covered.
+Result:
+'rows': {"_digest":true,"_rows":20,"cols":["agent_name","distinct_id","ended_at","error_summary","run_id","started_at","status"],"sample":[{"agent_name":"neobank.customer_support","distinct_id":"zoe.smith104@neobank.io","ended_at":"2026-07-06T02:32:21.305Z","error_summary":"lookup_transactions timed out after 5s","run_id":"2da96fc6-cbdd-…","started_at":"2026-07-06T02:32:20.754Z","status":"error"},{"agent_name":"neobank.customer_support","distinct_id":"yuki.patel103@neobank.io","ended_at":"2026-07-06T02:15:17.344Z","error_summary":"categorise_spend timed out after 5s","run_id":"7d52ebce-a73b-…","started_at":"2026-07-06T02:15:16.637Z","status":"error"},{"agent_name":"neobank.transfer_router","distinct_id":"derek.scott@neobank.io","ended_at":"2026-07-05T22:37:40.486Z","error_summary":"SWIFT gateway timeout after 8s — retry","run_id":"5283228d-70a6-…","started_at":"2026-07-05T22:37:38.049Z","status":"error"},{"agent_name":"neobank.investment_coach","distinct_id":"ahmed.johnson105@neobank.io","ended_at":"2026-07-05T22:10:46.249Z","error_summary":"Portfolio snapshot returned stale — brokerage sync lagging 3h","run_id":"d05c5b50-0172-…","started_at":"2026-07-05T22:10:44.662Z","status":"error"},{"agent_name":"neobank.customer_support","distinct_id":"hank.wilson@neobank.io","ended_at":"2026-07-05T20:31:24.030Z","error_summary":"send_password_reset_email timed out after 5s","run_id":"6ec2c8b8-9753-…","started_at":"2026-07-05T20:31:23.404Z","status":"error"},{"agent_name":"neobank.customer_support","distinct_id":"grace.taylor61@neobank.io","ended_at":"2026-07-05T20:29:20.102Z","error_summary":"send_password_reset_email timed out after 5s","run_id":"36b227ca-09af-…","started_at":"2026-07-05T20:29:19.446Z","status":"error"},{"agent_name":"neobank.transfer_router","distinct_id":"rachel.walker72@neobank.io","ended_at":"2026-07-05T14:40:15.558Z","error_summary":"Insufficient funds at initiation (balance changed mid-flow)","run_id":"354807a9-9bf9-…","started_at":"2026-07-05T14:40:13.935Z","status":"error"},{"agent_name":"neobank.transfer_router","distinct_id":"diana.miller58@neobank.io","ended_at":"2026-07-05T14:07:31.143Z","error_summary":"Insufficient funds at initiation (balance changed mid-flow)","run_id":"d6757c00-0b53-…","started_at":"2026-07-05T14:07:30.202Z","status":"error"},{"agent_name":"neobank.transfer_router","distinct_id":"diana.miller58@neobank.io","ended_at":"2026-07-05T14:07:01.765Z","error_summary":"Insufficient funds at initiation (balance changed mid-flow)","run_id":"8e8c95e5-48a4-…","started_at":"2026-07-05T14:07:00.119Z","status":"error"},{"agent_name":"neobank.customer_support","distinct_id":"tina.lee@neobank.io","ended_at":"2026-07-05T13:57:53.728Z","error_summary":"lookup_account timed out after 5s","run_id":"f78c4a21-bbe2-…","started_at":"2026-07-05T13:57:52.924Z","status":"error"}]}
+(preview — full rows in registry/state; read by exact key in code)
+Preview: 10 of 20 row(s) shown.
+DATA_REF: task:1:step:0:rows | 20 rows | cols: agent_name, distinct_id, ended_at, error_summary, run_id, started_at, status
+READ_FULL (code): state_rows('rows') or state['rows']
+RENDER_FULL (UI): deterministic widget resolves DATA_REF — do not list every row in prose.
+Do not infer full datasets from this preview alone.
+Do not infer full datasets from this preview — deterministic tables resolve DATA_REF at render time.
+
+NOTE: Full list will be rendered as a deterministic trodo-table widget — write summary prose only; do not re-list every row.
+
+Analyst DRAFT answer (use for structure/completeness only; correct or drop any value not in the findings):
+The last 20 agent runs that ended with status = error are listed in the findings preview (20 rows total).

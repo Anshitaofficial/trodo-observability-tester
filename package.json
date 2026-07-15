@@ -1,0 +1,30 @@
+{
+  "name": "trodo-observability-tester",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Standalone tester for the Trodo Observability pattern-detection engine. Triggers one realistic production-like run per detector and sends it through the documented Trodo OTLP ingestion endpoint.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "trigger:gq": "tsx scripts/trigger-gq-all.ts",
+    "verify:gq": "tsx scripts/trigger-gq-all.ts && node ../backend/scripts/verify-gq-tester-runs.js",
+    "trigger:custom": "tsx scripts/trigger-custom-all.ts",
+    "seed:bucket-hot": "tsx scripts/seed-bucket-hot.ts",
+    "validate:e2e": "tsx scripts/e2e-validate-all.ts",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "dotenv": "^17.4.2",
+    "tsx": "^4.23.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

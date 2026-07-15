@@ -1,0 +1,201 @@
+REFERENCE (data dictionary, this team's vocabulary, prior solutions — use these exact names; if a name isn't here, query to discover it):
+
+DATA DICTIONARY (Postgres + TimescaleDB; all tables are scoped to the caller's
+team automatically — never add a team_id filter yourself, it is enforced).
+
+events (hypertable, time col: timestamp)
+  event_id, distinct_id (user), session_id, timestamp, event_name, event_category,
+  current_url, page_title, browser_name, os, device_type, country, city,
+  utm_source, utm_medium, utm_campaign, is_web3_user, wallet_address,
+  custom_properties (JSONB), auto_event_data (JSONB: scroll/heatmap/form signals)
+  NOTE: current_url is the FULL url (scheme+host+path), e.g.
+        'https://app.neobank.io/transfers/new'. To scope to a PAGE/PATH, match with
+        current_url LIKE '%/transfers/new' (or ILIKE). NEVER current_url = '/transfers/new'
+        — the bare path matches NOTHING and silently returns 0 (e.g. a 0 page-view
+        denominator makes a rage-click density read as 0/undefined when it is not).
+agent_runs (hypertable, time col: started_at)
+  run_id, agent_name, distinct_id, conversation_id, parent_run_id,
+  status ('ok'|'error'|'running'|'timeout'),
+  input (JSONB — what the user/caller asked), output (JSONB — the agent's final
+  response), error_summary,
+  NOTE: input/output are JSONB, NOT text. To read/truncate them use
+        input #>> '{}'  (jsonb → text), e.g. LEFT(input #>> '{}', 200).
+        LEFT(input, 200) FAILS with "function left(jsonb, integer) does not exist".
+  started_at, ended_at, duration_ms, total_tokens_in, total_tokens_out,
+  total_cost, feedback_satisfaction, feedback_rating, feedback_comment
+  NOTE: input/output hold the actual conversation text — read them to judge
+        whether the output answered the input (hallucination / relevance).
+agent_spans (hypertable, time col: started_at)
+  span_id, run_id, parent_span_id, kind ('llm'|'tool'|'agent'|'retrieval'),
+  name, status, error_type, error_message, input (TEXT), output (TEXT),
+  model, provider, input_tokens, output_tokens, cost, tool_name,
+  started_at, duration_ms, attributes (JSONB)
+user_identities (one row per known user; time col: last_visit)
+  distinct_id, user_id, is_identified, first_visit, last_visit,
+  device_type, browser_name, os, total_page_views, total_time_spent,
+  first_location_country, last_location_country, first_location_city, last_location_city,
+  primary_wallet_address, wallet_type, wallet_chain, custom_properties (JSONB)
+  NOTE: there is NO email, country, or city column.
+        • The user's email / handle IS the distinct_id (e.g. 'jane@acme.io') for
+          identified users — select distinct_id, never an "email" column.
+        • For geo use last_location_country / last_location_city (or events.country
+          / events.city). There is no bare country/city column here.
+        • Demographics (account_type, credit_score, income, plan) live in
+          custom_properties JSONB: custom_properties->>'account_type'.
+sessions (time col: created_at): id, session_id, created_at, active_time_seconds, country, city, device_type, browser_name (filter time on created_at)
+issues: id, category, pattern, signature, title, analysis (JSONB), created_at
+cohorts: id, name, filters (JSONB)
+agent_run_clusters: cluster_id, agent_name, label, run_count, error_count, error_rate
+campaigns / campaign_links: UTM campaign metadata
+evaluators: id, name, kind, return_type, return_scale, passing_range
+eval_results: evaluator_id, run_id, span_id, target_kind ('run'|'span'), passed (bool),
+  score_numeric, score_boolean, score_string, reasoning (the judge's explanation),
+  error, created_at
+  NOTE: there is NO plain "score" column — use score_numeric (or the boolean passed).
+        reasoning holds the judge's written rationale.
+agent_run_feedback: run_id, satisfaction, rating, comment, created_at
+group_identities: id, group_key, custom_properties (JSONB)
+(To inspect a table's real columns, run SELECT * FROM <table> LIMIT 1 — do NOT
+ query information_schema or pg_catalog, they are blocked. Trust this dictionary;
+ if a column you expect is missing here, SELECT * ... LIMIT 1 to see what exists.)
+
+Notes:
+- JSONB access: custom_properties->>'key'. Cast for math: (col)::numeric.
+- TYPES: issues.id, evaluators.id, agent_run_clusters.cluster_id are NUMERIC;
+  run_id, span_id, parent_run_id, parent_span_id are UUID; distinct_id,
+  conversation_id, session_id, event_id are TEXT. When joining or comparing
+  across different types, CAST one side (a.id::text = b.issue_id,
+  run_id::text = ...) or the query fails with "operator does not exist: … = text".
+  ID batching — user scope: distinct_id = ANY(ARRAY[...]::text[]); run/span scope:
+  run_id = ANY(ARRAY[...]::uuid[]) OR run_id::text = ANY(ARRAY[...]::text[]).
+  WRONG: run_id = ANY(ARRAY[...]::text[]) without casting the column (uuid = text).
+  In Python build arrays with f""" ... ARRAY{run_ids!r}::uuid[] """ (or ::text[] for
+  distinct_id). NEVER sql(q % {...}) or "', '".join(ids) inside ARRAY[...] — quoting breaks.
+  HANDOFF: state['parent_ids'] = distinct_id strings (user scope). For run_id filters use
+  [r['run_id'] for r in state_rows('prior_key')] from a prior sql() step — NOT parent_ids.
+- custom_properties exists ONLY on user_identities, events, group_identities —
+  NOT on agent_runs/agent_spans (JOIN user_identities by distinct_id for it).
+- In PYTHON, numeric SQL results (avg/sum/round/numeric) arrive as STRINGS —
+  wrap with float(...) before doing math on them, or compute in SQL.
+- Time: use timestamp / started_at with NOW() - INTERVAL 'N days'.
+- Prefer aggregates; the result row count is capped, so summarize in SQL.
+- ORDER BY can name a single SELECT alias (ORDER BY frustration_score), but NOT
+  use an alias inside an expression (ORDER BY (a + b) where a,b are aliases FAILS
+  with "column does not exist"). Compute the sum as its own SELECT column and
+  ORDER BY that alias.
+- GROUP BY default: ALWAYS use positional GROUP BY 1 or GROUP BY 1, 2 — never
+  GROUP BY a column name that is also a same-level SELECT alias (Postgres evaluates
+  GROUP BY before aliases exist → "column … does not exist"). NEVER write
+  GROUP BY my_alias or HAVING my_alias = … after AS my_alias in the same SELECT.
+  Period-over-period / merge queries: GROUP BY 1 inside each pre-aggregate subquery;
+  FULL JOIN on the key — omit outer GROUP BY (join already deduplicates). Subquery
+  wrap or repeat the full expression only when positional grouping is ambiguous.
+- LIMIT inside an aggregate is INVALID — array_agg/string_agg/json_agg support
+  ORDER BY inside the call but NOT LIMIT (validator and Postgres both reject it).
+  To return top N items per group as an array: count/rank in a CTE with
+  ROW_NUMBER() OVER (PARTITION BY segment ORDER BY metric DESC), filter WHERE
+  rn <= N, then array_agg(item ORDER BY rn) in the outer GROUP BY.
+- state[key] from outputs={'key': sql(q)} is a list[dict] (sql returns rows
+  directly). NEVER state['key']['rows'] or value.get('rows') on that list — both
+  fail (TypeError / AttributeError). Use state_rows(key) or
+  rows = (state or {}).get('key', []). For user_history(ids): ids must be
+  distinct_id strings — e.g. [r['distinct_id'] for r in state_rows('key')], or
+  state.get('parent_ids', []) when the sandbox was seeded with handoff ids.
+- user_history(ids) ALWAYS returns a dict with keys runs_summary, agents, events,
+  ux_friction, span_errors, quality, feedback, identity — each value is list[dict].
+  ONLY store: outputs = {'user_history': user_history(ids, days=N)}. NEVER
+  outputs = {'user_history': sql(q)} — sql() is a flat list, not the harness dict.
+  Reserve the key name 'user_history' for the function result; hand-written SQL uses
+  another key (e.g. 'user_events', 'events_activity'). To read in a later step:
+  history = state.get('user_history') or {}; events = history.get('events', [])
+  if isinstance(history, dict) else [].
+
+STATE & HANDOFF
+  state_rows(key) — safe read of a prior step's row list. sql/recent_runs/find_users
+  store lists at state[key] — NOT {rows: [...]}. NEVER state['key']['rows'] or
+  state['key'].get('rows').
+  USER scope: ids = state['parent_ids'] or [r['distinct_id'] for r in state_rows(key)].
+  RUN scope: run_ids = [r['run_id'] for r in state_rows(key)] — NOT parent_ids.
+  Build arrays: f""" ARRAY{run_ids!r}::uuid[] """ — never sql(q % {...}) or "', '".join(ids).
+  user_history(ids, days=N) returns {runs_summary, agents, events, ux_friction,
+  span_errors, quality, feedback, identity}. ONLY store:
+  outputs = {'user_history': user_history(ids, days=N)} — NEVER {'user_history': sql(q)}.
+  Use another output key for hand-written per-dimension SQL. Use user_history when asked
+  for users' full history / everything they did / who they are.
+  Child tasks: read state_rows('parent_rows') only — not parent internal key names
+  (low_rating_runs, worst_runs, etc.).
+  state accumulates every key from prior steps — read by the EXACT key name.
+
+HARNESS CHEATSHEET (tools & platform analytics)
+
+PLATFORM TOOLS
+  tool(name, **params) — run any read-only tool by name.
+  tool('search_agent_runs', q='...', limit=20) returns {summary, mode, runs:[{run_id,...}]}.
+  NEVER iterate tool(...) directly — use:
+    data = tool('search_agent_runs', q='topic')
+    runs = data.get('runs') or []
+  tool('get_failed_user_attempts', ...) — runs where users hit errors/frustration.
+
+funnel() & retention()
+  funnel(steps=[{"eventName": "...", "label": "..."}, ...], time_range='last_30_days',
+         breakdowns=[{"property": "device_type", "propertySource": "event"}])
+  breakdowns: ALWAYS a list of objects — one dict per split:
+    property — column name from REFERENCE; propertySource — "event" | "custom" | "user".
+  Multiple splits: pass several dicts (e.g. device_type + utm_source).
+  Strings like ["device_type"] are auto-fixed in the sandbox, but always write the object form.
+  retention() uses singular breakdown={...} with the same property/propertySource shape.
+  time_range: 'last_30_days' / 'last_7_days' OR {"preset": "30D"} / ISO start+end.
+  NEVER SQL strings like now() - interval '30 days'. Funnels have no compare=;
+  for week-over-week run two funnels with different time_range windows.
+  funnel() returns per step: conversion, step-to-step conversion, overall conversion,
+  AND time-between-steps (avg_time_from_previous). For median/typical time between steps,
+  USE that returned value — do NOT hand-write a SQL funnel. ALWAYS use funnel() for a
+  funnel — NEVER reconstruct with raw SQL (CTEs / COUNT FILTER / PERCENTILE_CONT).
+
+CALLING THE ANALYTICS TOOLS — get the params RIGHT:
+  • funnel STEPS: include EVERY logical step of the real journey — do NOT stop at 2.
+    Each step: {"eventName": "<exact catalog event_name>", "label": "Human Label"}.
+  • time_range — ONLY two accepted shapes (NEVER raw SQL intervals):
+      - PRESET string: "7D", "30D", "90D", "12M"
+      - ISO window dict: {"start": "2026-06-08T00:00:00.000Z", "end": "2026-06-15T00:00:00.000Z"}
+    Week-over-week: TWO funnel() calls with two ISO windows.
+  • breakdowns — list of {"property","propertySource"} objects:
+      breakdowns=[{"property": "device_type", "propertySource": "event"}]
+  • global_filters: LIST of {"property","operator","value"} dicts (operators:
+    equals, not_equals, contains, is_true, is_false). Omit when no filter is asked.
+
+TOOL vs sql()
+  Tool: FUNNEL conversion, RETENTION cohorts, PATH/FLOW, UX analyses (form abandonment,
+  rage clicks, scroll depth, exit intent).
+  sql: counts, breakdowns, top-N, rates, trends, custom joins.
+  Combine across steps (e.g. funnel() then sql() to drill into a step).
+
+SEMANTIC & QUALITY QUERIES
+  "find runs ABOUT a topic": use tool('search_agent_runs', q='the topic').
+  Hallucination / quality judgement:
+    1. Check evaluators by name, then eval_results (score_numeric / passed / reasoning).
+       eval_results has NO "score" column.
+    2. If no evaluator, pull candidates WITH input AND output, then JUDGE pairs in FINAL.
+
+UX TOOLS (prefer over hand-written SQL for these signals)
+  rage_clicks(url=...) — rage-click hotspots/density for a page or site-wide.
+  form_abandonment(url=...) — form drop-off analysis.
+  scroll_depth(url=...) — scroll engagement.
+  exit_intent(url=...) — exit-intent signals.
+  Use sql on events only when aggregating custom dimensions tools do not cover.
+
+THIS TEAM'S ACTUAL VOCABULARY (do not guess names — if something is not listed, query to discover it):
+EVENT NAMES (use these EXACT names; do not invent): page_view, element_click, session_timeout_warning, kyc_approved, email_verified, page_summary, page_performance, form_validation_error, scroll_depth, form_submit, exit_intent, form_abandoned, rage_click, dead_click, text_selection, js_error, account_closed, account_opened, network_error, transfer_cancelled, dark_mode_toggled, investment_account_opened, loan_rejected, account_balance_viewed, card_spend_limit_set, loan_repayment_made, watchlist_item_added, card_activated, card_pin_changed, statement_downloaded, loan_payoff_viewed, loan_approved, mfa_code_sent, mfa_verified, login_success, login_failed, user_registered, password_reset_requested, bill_payment_initiated, payment_receipt_viewed, account_details_copied, loan_application_started, biller_saved, transfer_initiated, beneficiary_added, offer_clicked, bill_payment_confirmed, bill_payment_failed, live_chat_started, transfer_confirmed, transfer_failed, scheduled_transfer_set, support_ticket_created, offer_redeemed, portfolio_viewed, loan_application_submitted, notification_preference_updated, password_changed, referral_link_copied, virtual_card_created, security_sold, security_purchased, kyc_rejected, kyc_started, referral_completed, card_frozen, kyc_document_uploaded, card_unfrozen
+AGENT NAMES: neobank.customer_support, neobank.fraud_detection, neobank.investment_coach, neobank.kyc_verifier, neobank.loan_advisor, neobank.transfer_router
+EVALUATORS: Evals, Warmth of respone, agent_response_present, compliance_signal, kyc_decision_present, model, on_topic_response, resolution_path_present, short_response_check
+EVENT FIXED COLUMNS (events.<col> or funnel breakdowns propertySource="event"; NEVER custom_properties->> for these): browser_name, browser_version, city, country, current_url, device_type, distinct_id, dpi, element_class, element_id, element_name, element_tag_name, element_text, element_type, initial_referrer, is_web3_user, language, os, os_version, page_title, referrer, region, screen_height, screen_width, timestamp, timezone, uri, utm_campaign, utm_content, utm_id, utm_medium, utm_source, utm_term, viewport_height, viewport_width, wallet_address
+EVENT custom_properties KEYS (events.custom_properties->>'<key>'): company, user_segment, account_type, initial_deposit_usd, amount_usd, loan_type, biller, balance_usd, failure_reason, attempt_number, interest_rate_pct, approved_amount_usd, mfa_used, login_method, transfer_type, scheduled, recipient_bank, currency, price_usd, term_months, document_type, order_type, value_usd, ticker, requested_amount_usd, offer_type, kyc_step, offer_id, quantity, priority, card_last4, category, reason, merchant_name, referral_bonus_usd, spending_limit_usd
+USER FIXED COLUMNS (user_identities.<col> or propertySource="user"): browser_name, device_type, first_location_city, first_location_country, first_referrer, last_location_city, last_location_country, last_referrer, os, utm_campaign, utm_content, utm_id, utm_medium, utm_source, utm_term
+USER custom_properties KEYS (user_identities.custom_properties->>'<key>'): email, credit_score, segment, name, preferred_language, two_fa_enabled, monthly_income_usd, age_bracket, account_type, company, avg_monthly_balance_usd, job_title, is_premium, account_opened_at, total_transactions_ytd, plan, notifications_enabled, referral_source, kyc_status
+AGENT-RUN FIXED COLUMNS (agent_runs.<col>; NEVER metadata/attributes->> for these): agent_name, cluster_id, conversation_id, distinct_id, duration_ms, ended_at, error_count, feedback_rating, feedback_satisfaction, issue_cluster_id, parent_run_id, rage_score, satisfaction_score, span_count, started_at, status, tool_count, total_cost, total_tokens_in, total_tokens_out, website_id
+AGENT-RUN custom metadata/attributes KEYS (agent_runs.metadata->>'<key>' or attributes->>'<key>'): tenant_segment, deploy_env, request_id, human_tone, experiment_bucket, locale, sdk, output_length_bucket, source, route, day_of_week, intent, agent_version, hallucinated, region, turn_index
+SPAN FIXED COLUMNS (agent_spans.<col>; NEVER attributes->> for these): cost, duration_ms, ended_at, input_tokens, kind, model, name, output_tokens, parent_span_id, provider, started_at, status, temperature, tool_name
+SPAN TOOL NAMES (agent_spans.tool_name): check_limit, validate_routing, score_transaction_risk, notify_customer, initiate_transfer, check_device_trust, match_face, ocr_document, lookup_transactions, lookup_account, fetch_credit_profile, calculate_rate, check_sanctions, generate_statement_pdf, fetch_portfolio, lookup_wire_trace, check_velocity, lookup_incoming_ach, freeze_card, lookup_card_status, fetch_quotes, send_password_reset_email, send_email, categorise_spend, open_dispute_case, classify_fee, check_atm_logs, risk_profile
+SPAN MODELS (agent_spans.model): claude-3-5-haiku, claude-3-5-sonnet, gpt-4o, gpt-4o-mini, o3-mini
+
+Question: agent runs in last 30 days where users were frustrated about transfers, limits, or verification
