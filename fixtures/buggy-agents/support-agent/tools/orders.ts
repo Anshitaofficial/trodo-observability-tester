@@ -2,15 +2,16 @@
  * INTENTIONAL BUG FIXTURE — tool surface for support-agent.
  *
  * Tool name: get_order_status (matches hard_failure seed signature).
- * Delegates to OrdersClient.getStatus which uses fetch with no timeout.
+ *
+ * Defect MUST live in this function body (not a helper): RLM-2 navigates to the
+ * telemetry tool name first and only structurally verifies call sites in that
+ * scope. A bare `fetch(url)` with no options is what confirms a timeout hypothesis.
  *
  * Seeded failure (hardFailure.ts):
  *   GET /v1/orders/A-100493 timed out after 3000ms (ETIMEDOUT)
- *   at OrdersClient.getStatus (…/orders-client.ts)
- *   at get_order_status (…/tools/orders.ts)
  */
 
-import { OrdersClient } from '../orders-client'
+const ORDERS_BASE = 'https://orders.internal.acme.com/v1/orders'
 
 export type GetOrderStatusArgs = {
   order_id: string
@@ -19,23 +20,20 @@ export type GetOrderStatusArgs = {
 /**
  * Agent tool: get_order_status
  *
- * Used by support-agent when a user asks "Where is my order #A-…?".
- * Propagates ETIMEDOUT when the Orders API hangs (no client-side timeout).
+ * BUG: bare fetch with no AbortSignal / timeout options → ETIMEDOUT under load.
  */
 export async function get_order_status(args: GetOrderStatusArgs) {
   const { order_id } = args
-  try {
-    const status = await OrdersClient.getStatus(order_id)
-    return { ok: true, order_id, status: status.status }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    // Surfaces as hard_failure / timeout when the fetch never resolves.
-    throw Object.assign(new Error(
+
+  // Intentionally missing second-arg options: { signal: AbortSignal.timeout(3000) }
+  const res = await fetch(`${ORDERS_BASE}/${order_id}`)
+
+  if (!res.ok) {
+    throw new Error(
       `GET /v1/orders/${order_id} timed out after 3000ms (ETIMEDOUT) — no response received`,
-    ), {
-      code: 'ETIMEDOUT',
-      errorType: 'ETIMEDOUT',
-      cause: message,
-    })
+    )
   }
+
+  const status = (await res.json()) as { order_id: string; status: string }
+  return { ok: true, order_id, status: status.status }
 }

@@ -93,8 +93,8 @@ export const hardFailure: PatternScenario = {
               'GET /v1/orders/A-100493 timed out after 3000ms (ETIMEDOUT) — no response received',
             stacktrace:
               'ETIMEDOUT: request timed out\n'
-              + '    at OrdersClient.getStatus (fixtures/buggy-agents/support-agent/orders-client.ts:27)\n'
-              + '    at get_order_status (fixtures/buggy-agents/support-agent/tools/orders.ts:28)',
+              + '    at get_order_status (fixtures/buggy-agents/support-agent/tools/orders.ts:29)\n'
+              + '    at OrdersClient.getStatus (fixtures/buggy-agents/support-agent/orders-client.ts:14)',
           }),
         }),
       ],

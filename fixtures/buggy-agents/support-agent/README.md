@@ -4,12 +4,12 @@ Intentional defects for Trodo RLM-2 **verified** codebase search.
 
 | Seeded pattern | Tool | Bug |
 |---|---|---|
-| Hard failure (`hard-failure`) | `get_order_status` | `OrdersClient.getStatus` calls `fetch(url)` with **no timeout options** → `ETIMEDOUT` after ~3000ms |
+| Hard failure (`hard-failure`) | `get_order_status` | `get_order_status` calls `fetch(url)` with **no timeout options** → `ETIMEDOUT` after ~3000ms |
 
 ## Files
 
-- `orders-client.ts` — HTTP client with bare `fetch` (the defect RLM-2 should cite)
-- `tools/orders.ts` — tool wrapper named `get_order_status`
+- `tools/orders.ts` — **primary defect**: bare `fetch` inside `get_order_status` (tool name RLM-2 navigates to)
+- `orders-client.ts` — same pattern for path/stacktrace signals
 
 ## Trodo setup
 
