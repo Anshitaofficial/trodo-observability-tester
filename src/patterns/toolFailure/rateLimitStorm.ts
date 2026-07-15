@@ -59,6 +59,9 @@ export const rateLimitStorm: PatternScenario = {
           exceptionType: 'RateLimitError',
           message: `429 Too Many Requests (Retry-After: 30s) on web_search attempt ${i + 1}`,
           httpStatus: 429,
+          stacktrace:
+            'RateLimitError: 429 Too Many Requests\n'
+            + '    at web_search (fixtures/buggy-agents/research-agent/tools/web_search.ts:40)\n',
         }),
       }),
     )

@@ -58,6 +58,9 @@ export const retryExhaustion: PatternScenario = {
           message: `charge_card attempt ${i + 1}/4 failed: 503 Service Unavailable`,
           httpStatus: 503,
           resendCount: i,
+          stacktrace:
+            'ProcessorUnavailableError: 503\n'
+            + '    at charge_card (fixtures/buggy-agents/payments-agent/tools/charge_card.ts:42)\n',
         }),
       }),
     )

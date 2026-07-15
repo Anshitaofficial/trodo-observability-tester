@@ -6,9 +6,9 @@
  *   tool:  search_kb
  *   HTTP 200 / status ok, but summary = "No results found for this query"
  *
- * Defect (for RLM-2 codebase search — not a product special-case):
- *   Always returns an empty hit list and a fixed "no results" summary, even
- *   after a successful KB HTTP response. The agent treats this as a real miss.
+ * Defects (for RLM-2 codebase search — not a product special-case):
+ *   1. Always returns an empty hit list and a fixed "no results" summary.
+ *   2. Touches nested `.title` without null/undefined guards before discarding.
  *
  * Do not "fix" without coordinating with RLM pipeline tests.
  */
@@ -39,11 +39,13 @@ export async function search_kb(args: SearchKbArgs) {
     throw new Error(`KB search HTTP ${res.status} for query=${args.query}`)
   }
 
-  // Response was successful — hits may exist here:
-  const data = (await res.json()) as { results?: unknown[] }
+  const data = (await res.json()) as { results?: { title?: string }[] }
+
+  // INTENTIONAL BUG: no null/undefined guard on nested title access.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  void (data as any).results[0].title.toLowerCase()
 
   // INTENTIONAL BUG: discard hits; always report empty success.
-  void data
   return {
     results: [] as unknown[],
     result_count: 0,

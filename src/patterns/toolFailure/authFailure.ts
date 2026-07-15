@@ -70,6 +70,9 @@ export const authFailure: PatternScenario = {
             exceptionType: 'TokenExpiredError',
             message: '401 Unauthorized: OAuth access token expired at 2026-07-03T09:12:00Z',
             httpStatus: 401,
+            stacktrace:
+              'TokenExpiredError: 401 Unauthorized\n'
+              + '    at list_events (fixtures/buggy-agents/calendar-agent/tools/list_events.ts:44)\n',
           }),
         }),
       ],

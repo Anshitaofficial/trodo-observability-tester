@@ -94,6 +94,18 @@ Default volumes include headroom above registry thresholds (e.g. 5 ingests /
 3 users for `rage_click_hot` which needs 5 occ / 3 users). Distinct IDs are
 prefixed `tester-hot-` for scoped evaluation.
 
+### RLM-2 codebase search (verified issues + code evidence)
+
+Intentional buggy tool implementations live under
+[`fixtures/buggy-agents/`](fixtures/buggy-agents/README.md). Each Tool Failure
+seed names an agent/tool that maps to a defective function in this GitHub repo.
+
+1. Link `Anshitaofficial/trodo-observability-tester` to the team.
+2. Map agents (`support-agent`, `knowledge-agent`, `calendar-agent`,
+   `billing-agent`, `payments-agent`, `research-agent`, `pricing-agent`) → this repo.
+3. Bucket-hot seed the matching Tool Failure pattern.
+4. Inspect `rlm_issues` for `verification` / `code_evidence` / `solution`.
+
 ---
 
 ## What it does

@@ -73,6 +73,9 @@ export const validationFailure: PatternScenario = {
             message:
               'POST /v1/refunds rejected: field "amount" expected integer (cents), received string "twenty"',
             httpStatus: 422,
+            stacktrace:
+              'SchemaValidationError: invalid amount\n'
+              + '    at create_refund (fixtures/buggy-agents/billing-agent/tools/create_refund.ts:48)\n',
           }),
         }),
       ],

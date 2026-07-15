@@ -4,7 +4,7 @@ Intentional defects for Trodo RLM-2 codebase search (silent_empty).
 
 | Seeded pattern | Tool | Bug |
 |---|---|---|
-| Silent empty (`silent-empty`) | `search_kb` | After a successful KB HTTP 200, discards hits and always returns `{ results: [], summary: "No results found for this query" }` |
+| Silent empty (`silent-empty`) | `search_kb` | Discards real KB hits + unsafe nested `.title` access; always returns empty summary |
 
 ## Files
 

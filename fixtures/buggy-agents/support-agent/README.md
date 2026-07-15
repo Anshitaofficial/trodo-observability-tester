@@ -18,4 +18,4 @@ Intentional defects for Trodo RLM-2 **verified** codebase search.
 3. Map **`support-agent`** → this repo
 4. Bucket-hot seed **Hard failure** in the tester
 
-Expect RLM-2: `verified=true` with `code_evidence` pointing at `orders-client.ts` / `fetch(...)`.
+Expect RLM-2: `verified=true` with `code_evidence` pointing at `tools/orders.ts` / bare `fetch(...)`.
